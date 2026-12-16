@@ -48,6 +48,7 @@ The number beside the bell counts chats that need your attention. A chat counts 
   <img src="docs/images/inbox.png" width="48%" alt="Dark mode inbox with two requests for input, one interrupted session, and three replies ready for review">
   <img src="docs/images/search.png" width="48%" alt="Light mode All chats view filtered to atlas, showing matching Codex, Claude Code, and Cursor sessions">
 </p>
+
 **Reading a question keeps it in the inbox.** In the dark screenshot, the hollow circle beside *Migrate the staging database* means you’ve seen it. Claude Code still needs an answer, so the chat stays under **Needs you** until the agent moves on.
 
 - **Review a reply.** Click the row to return to the source app. For Codex and Claude Desktop, AgentBell marks the reply read when macOS accepts the conversation link.
