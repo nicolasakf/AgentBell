@@ -1,0 +1,212 @@
+import Testing
+import Foundation
+import SQLite3
+@testable import AgentBell
+
+private let time = Date(timeIntervalSince1970: 1000)
+private func sample(_ phase: Phase = .ready, turn: String = "one") -> Chat {
+    Chat(agent: .codex, key: "abc", title: "Fix a bug", project: "Example", phase: phase, date: time, turn: turn)
+}
+
+@Test func bootstrapAndPersistence() throws {
+    var ledger = Ledger(since: time.addingTimeInterval(1))
+    var chat = sample()
+    ledger.observe(chat)
+    #expect(!ledger.unread(chat))
+    chat.nativeUnread = true
+    ledger.observe(chat)
+    #expect(ledger.unread(chat))
+    ledger.set(chat, unread: false)
+    let data = try JSONEncoder().encode(ledger)
+    #expect(!String(decoding: data, as: UTF8.self).contains(chat.title))
+    ledger = try JSONDecoder().decode(Ledger.self, from: data)
+    ledger.observe(chat)
+    #expect(!ledger.unread(chat))
+    chat.turn = "two"
+    ledger.observe(chat)
+    #expect(ledger.unread(chat))
+}
+
+@Test func automaticReadAndManualUnread() {
+    var ledger = Ledger(since: time)
+    var chat = sample()
+    chat.nativeUnread = true
+    ledger.observe(chat)
+    chat.nativeUnread = false
+    ledger.observe(chat)
+    #expect(!ledger.unread(chat))
+    ledger.set(chat, unread: true)
+    ledger.observe(chat)
+    #expect(ledger.unread(chat))
+    ledger.set(chat, unread: false)
+    #expect(!ledger.unread(chat))
+}
+
+@Test func focusMustPostdateReply() {
+    var ledger = Ledger(since: time)
+    var chat = sample()
+    chat.focus = 800000
+    ledger.observe(chat)
+    chat.focus = 999999
+    ledger.observe(chat)
+    #expect(ledger.unread(chat))
+    chat.focus = 1000001
+    ledger.observe(chat)
+    #expect(!ledger.unread(chat))
+    ledger.set(chat, unread: true)
+    ledger.observe(chat)
+    #expect(ledger.unread(chat))
+    chat.focus = 1000002
+    ledger.observe(chat)
+    #expect(!ledger.unread(chat))
+}
+
+@Test func openedQuestionIsStillWaitingAndANewTurnIsSeparate() {
+    var ledger = Ledger(since: time)
+    var chat = sample(.waiting)
+    ledger.observe(chat)
+    ledger.set(chat, unread: false)
+    #expect(ledger.count([chat]) == 1)
+    #expect(!ledger.unread(chat))
+    chat.phase = .working
+    ledger.observe(chat)
+    #expect(ledger.count([chat]) == 0)
+    chat.phase = .ready
+    ledger.observe(chat)
+    #expect(ledger.count([chat]) == 1)
+    let earlier = chat
+    chat.turn = "new"
+    ledger.observe(chat)
+    ledger.set(earlier, unread: false)
+    #expect(ledger.unread(chat))
+}
+
+@Test func asyncAcknowledgmentIsNotAnAnswer() {
+    var r = Requests()
+    r.accept(["payload":["type":"function_call","name":"request_user_input_async","call_id":"one"]])
+    r.accept(["payload":["type":"function_call_output","call_id":"one","output":"{\"accepted\":true}"]])
+    #expect(r.waiting)
+    r.accept(["payload":["type":"message","role":"user"]])
+    #expect(!r.waiting)
+    r.accept(["payload":["type":"function_call","name":"request_permissions","call_id":"two"]])
+    #expect(r.waiting)
+    r.accept(["payload":["type":"function_call_output","call_id":"two"]])
+    #expect(!r.waiting)
+}
+
+@Test func claudeMarkersAndArchive() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let root = home.appendingPathComponent("Library/Application Support/Claude/claude-code-sessions/a/b")
+    let input = root.appendingPathComponent("waiting-input")
+    try FileManager.default.createDirectory(at: input, withIntermediateDirectories: true)
+    let file = root.appendingPathComponent("local_abc.json")
+    let marker = input.appendingPathComponent("local_abc.json")
+    try Data(#"{"sessionId":"local_abc","lastTurnEdgeAt":20000,"lastAssistantUuid":"x"}"#.utf8).write(to: file)
+    let reader = ClaudeSource(home: home)
+    let chat = try #require(reader.load().first)
+    #expect(chat.phase == .ready)
+    #expect(chat.link?.absoluteString == "claude://code/continue?session=local_abc")
+    try Data("{}".utf8).write(to: marker)
+    #expect(try reader.load().first?.phase == .waiting)
+    try FileManager.default.removeItem(at: marker)
+    #expect(try reader.load().first?.phase == .ready)
+    try Data(#"{"sessionId":"local_abc","isArchived":true}"#.utf8).write(to: file)
+    #expect(try reader.load().isEmpty)
+}
+
+private func sql(_ url: URL, _ command: String) throws {
+    var db: OpaquePointer?
+    defer { sqlite3_close(db) }
+    guard sqlite3_open(url.path, &db) == SQLITE_OK,
+          sqlite3_exec(db, command, nil, nil, nil) == SQLITE_OK else {
+        throw SourceError(String(cString: sqlite3_errmsg(db)))
+    }
+}
+
+@Test func codexLifecycleWithRealSQLite() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let root = home.appendingPathComponent(".codex")
+    let locks = root.appendingPathComponent("thread-writer-locks")
+    try FileManager.default.createDirectory(at: locks, withIntermediateDirectories: true)
+    let state = root.appendingPathComponent("state_5.sqlite")
+    let history = root.appendingPathComponent("thread_history_1.sqlite")
+    let path = root.appendingPathComponent("rollout.jsonl")
+    try Data().write(to: locks.appendingPathComponent("abc.lock"))
+    try Data(("{\"payload\":{\"type\":\"function_call\",\"call_id\":\"x\",\"name\":\"request_user_input\"}}\n").utf8).write(to: path)
+    try sql(state, """
+        CREATE TABLE threads(id,name,title,preview,cwd,updated_at,rollout_path,archived,attached_thread_parent_id,source);
+        INSERT INTO threads VALUES ('abc','Name','Title','','/Example',20,'\(path.path)',0,NULL,'vscode');
+        CREATE TABLE thread_read_receipts(thread_id,last_published_turn,first_unread_turn);
+        """)
+    try sql(history, """
+        CREATE TABLE thread_turns(thread_id,turn_id,rollout_ordinal,status,started_at,completed_at,first_user_item_id,final_agent_item_id,rollout_byte_offset);
+        INSERT INTO thread_turns VALUES ('abc','one',1,'inProgress',10,NULL,'u',NULL,0);
+        """)
+    let reader = CodexSource(home: home)
+    #expect(try reader.load().first?.phase == .waiting)
+    let handle = try FileHandle(forWritingTo: path)
+    try handle.seekToEnd()
+    try handle.write(contentsOf: Data(#"{"payload":{"type":"function_call_output","call_id":"x"}}"#.utf8))
+    #expect(try reader.load().first?.phase == .waiting)
+    try handle.write(contentsOf: Data([10]))
+    try handle.close()
+    #expect(try reader.load().first?.phase == .working)
+    try sql(history, """
+        UPDATE thread_turns SET status='completed',completed_at=20,final_agent_item_id='m';
+        INSERT INTO thread_turns VALUES ('abc','metadata',2,'completed',30,30,NULL,NULL,1);
+        """)
+    try sql(state, "INSERT INTO thread_read_receipts VALUES ('abc','one','one')")
+    let chat = try #require(reader.load().first)
+    #expect(chat.nativeUnread == true)
+    #expect(chat.phase == .ready)
+    #expect(chat.link?.absoluteString == "codex://threads/abc")
+    try sql(state, "UPDATE thread_read_receipts SET first_unread_turn=NULL")
+    #expect(try reader.load().first?.nativeUnread == false)
+}
+
+@Test func focusBeforeFirstPollCountsAsSeen() {
+    var ledger = Ledger(since: time)
+    var chat = sample()
+    chat.focus = 1000010
+    ledger.observe(chat)
+    #expect(!ledger.unread(chat))
+    chat.date = time.addingTimeInterval(10)
+    chat.turn = "another"
+    ledger.observe(chat)
+    #expect(ledger.unread(chat))
+}
+
+@Test func secondaryProviders() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let gravity = home.appendingPathComponent(".gemini/antigravity/conversation_summaries.db")
+    let cursor = home.appendingPathComponent("Library/Application Support/Cursor/User/globalStorage/state.vscdb")
+    for url in [gravity, cursor] {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    }
+    try sql(gravity, """
+        CREATE TABLE conversation_summaries(conversation_id,title,status,not_fully_idle,killed,last_modified_time,
+        last_user_input_time,step_count,workspace_uris,nesting_depth,parent_conversation_id);
+        INSERT INTO conversation_summaries VALUES ('a','Parent','CASCADE_RUN_STATUS_RUNNING',1,0,
+        '2026-11-11 04:05:06+00:00','abc',2,'',0,'');
+        INSERT INTO conversation_summaries VALUES ('b','Child','CASCADE_RUN_STATUS_IDLE',0,0,
+        '2026-11-11 04:05:06+00:00','abc',4,'',1,'a');
+        """)
+    try sql(cursor, """
+        CREATE TABLE composerHeaders(composerId,value,recency,checkpointAt,lastUpdatedAt,createdAt,isArchived,isSubagent);
+        INSERT INTO composerHeaders VALUES ('id','{"hasUnreadMessages":true}',100,NULL,100,100,0,0);
+        CREATE TABLE cursorDiskKV(key,value);
+        INSERT INTO cursorDiskKV VALUES ('composerData:id','{"status":"generating"}');
+        """)
+    let source = OtherSources(home: home)
+    #expect(try source.gravity().map(\.phase) == [.working])
+    #expect(try source.cursor().first?.nativeUnread == true)
+    try sql(cursor, "UPDATE composerHeaders SET lastUpdatedAt=120")
+    #expect(try source.cursor().first?.phase == .working)
+    try sql(cursor, "UPDATE composerHeaders SET value='{\"hasBlockingPendingActions\":true}'")
+    #expect(try source.cursor().first?.phase == .waiting)
+    try sql(gravity, "UPDATE conversation_summaries SET status='CASCADE_RUN_STATUS_IDLE',not_fully_idle=0")
+    #expect(try source.gravity().map(\.phase) == [.ready])
+}

@@ -1,0 +1,121 @@
+import AppKit
+import SwiftUI
+
+@MainActor
+final class Store: ObservableObject {
+    @Published private(set) var chats = [Chat]()
+    @Published private(set) var ledger = Ledger()
+    @Published private(set) var issues = [Agent: String]()
+    @Published var alert: String?
+    @Published private(set) var loaded = false
+    @Published private(set) var undoItems = [Chat]()
+    var onChange: (() -> Void)?
+    var onOpen: (() -> Void)?
+    private let monitor = Monitor()
+    private let url: URL
+    private var task: Task<Void, Never>?
+    private var dirty = false
+    private var canSave = true
+
+    init() {
+        let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/AgentBell")
+        url = directory.appendingPathComponent("reviews.json")
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            if FileManager.default.fileExists(atPath: url.path) {
+                ledger = try JSONDecoder().decode(Ledger.self, from: Data(contentsOf: url))
+            } else { dirty = true }
+        } catch {
+            canSave = false
+            alert = "Couldn’t load review history. Your file has been preserved. " + error.localizedDescription
+        }
+    }
+
+    func start() {
+        task = Task { [weak self, monitor] in
+            while !Task.isCancelled {
+                let reading = await monitor.scan()
+                guard self != nil else { return }
+                self?.apply(reading)
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    private func apply(_ reading: Reading) {
+        if chats != reading.chats {
+            var next = ledger
+            for chat in reading.chats { next.observe(chat) }
+            if next != ledger { ledger = next; dirty = true }
+            chats = reading.chats
+            onChange?()
+        }
+        if !loaded { loaded = true }
+        if issues != reading.issues { issues = reading.issues }
+        save()
+    }
+
+    private func save() {
+        guard dirty, canSave else { return }
+        do {
+            try JSONEncoder().encode(ledger).write(to: url, options: .atomic)
+            dirty = false
+        } catch { alert = "Couldn’t save review history. " + error.localizedDescription }
+    }
+
+    func mark(_ chat: Chat, unread: Bool) {
+        ledger.set(chat, unread: unread)
+        undoItems = []
+        dirty = true
+        save()
+        onChange?()
+    }
+
+    func markAll() {
+        let changed = chats.filter { ledger.unread($0) }
+        var next = ledger
+        for chat in changed { next.set(chat, unread: false) }
+        ledger = next
+        undoItems = changed
+        dirty = true
+        save()
+        onChange?()
+    }
+
+    func undo() {
+        var next = ledger
+        for chat in undoItems { next.set(chat, unread: true) }
+        ledger = next
+        undoItems = []
+        dirty = true
+        save()
+        onChange?()
+    }
+
+    func open(_ chat: Chat) {
+        if chat.agent == .claude && chat.detail == "Terminal" {
+            alert = "This session runs in Terminal. Copy the resume command from the chat’s context menu."
+            return
+        }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: chat.agent.bundle)
+        else { alert = "Couldn’t locate " + chat.agent.rawValue; return }
+        let config = NSWorkspace.OpenConfiguration()
+        if let link = chat.link {
+            NSWorkspace.shared.open([link], withApplicationAt: app, configuration: config) { _, error in
+                Task { @MainActor in
+                    if let error { self.alert = error.localizedDescription }
+                    else { self.mark(chat, unread: false); self.onOpen?() }
+                }
+            }
+        } else {
+            // Focusing a whole app is not proof the user saw this particular chat.
+            NSWorkspace.shared.openApplication(at: app, configuration: config) { _, error in
+                Task { @MainActor in
+                    if let error { self.alert = error.localizedDescription }
+                    else { self.onOpen?() }
+                }
+            }
+        }
+    }
+}
