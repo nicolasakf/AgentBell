@@ -74,6 +74,14 @@ final class Store: ObservableObject {
         onChange?()
     }
 
+    func setSaved(_ chat: Chat, _ value: Bool) {
+        ledger.setSaved(chat, value)
+        undoItems = []
+        dirty = true
+        save()
+        onChange?()
+    }
+
     func markAll() {
         let changed = chats.filter { ledger.unread($0) }
         var next = ledger
@@ -102,22 +110,17 @@ final class Store: ObservableObject {
         }
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: chat.agent.bundle)
         else { alert = "Couldn’t locate " + chat.agent.rawValue; return }
-        let config = NSWorkspace.OpenConfiguration()
-        if let link = chat.link {
-            NSWorkspace.shared.open([link], withApplicationAt: app, configuration: config) { _, error in
-                Task { @MainActor in
-                    if let error { self.alert = error.localizedDescription }
-                    else { self.mark(chat, unread: false); self.onOpen?() }
+        Task {
+            do {
+                let config = NSWorkspace.OpenConfiguration()
+                if let link = chat.link {
+                    try await NSWorkspace.shared.open([link], withApplicationAt: app, configuration: config)
+                } else {
+                    try await NSWorkspace.shared.openApplication(at: app, configuration: config)
                 }
-            }
-        } else {
-            // Focusing a whole app is not proof the user saw this particular chat.
-            NSWorkspace.shared.openApplication(at: app, configuration: config) { _, error in
-                Task { @MainActor in
-                    if let error { self.alert = error.localizedDescription }
-                    else { self.onOpen?() }
-                }
-            }
+                if chat.marksReadOnOpen { mark(chat, unread: false) }
+                onOpen?()
+            } catch { alert = error.localizedDescription }
         }
     }
 }

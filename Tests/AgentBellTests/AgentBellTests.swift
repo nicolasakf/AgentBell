@@ -138,7 +138,7 @@ func sql(_ url: URL, _ command: String) throws {
     try sql(state, """
         CREATE TABLE threads(id,name,title,preview,cwd,updated_at,rollout_path,archived,attached_thread_parent_id,source);
         INSERT INTO threads VALUES ('abc','Name','Title','','/Example',20,'\(path.path)',0,NULL,'vscode');
-        CREATE TABLE thread_read_receipts(thread_id,last_published_turn,first_unread_turn);
+        CREATE TABLE thread_read_receipts(thread_id,last_published_turn,first_unread_turn,revision);
         """)
     try sql(history, """
         CREATE TABLE thread_turns(thread_id,turn_id,rollout_ordinal,status,started_at,completed_at,first_user_item_id,final_agent_item_id,rollout_byte_offset);
@@ -157,13 +157,26 @@ func sql(_ url: URL, _ command: String) throws {
         UPDATE thread_turns SET status='completed',completed_at=20,final_agent_item_id='m';
         INSERT INTO thread_turns VALUES ('abc','metadata',2,'completed',30,30,NULL,NULL,1);
         """)
-    try sql(state, "INSERT INTO thread_read_receipts VALUES ('abc','one','one')")
+    try sql(state, "INSERT INTO thread_read_receipts VALUES ('abc','one','one','r1')")
     let chat = try #require(reader.load().first)
     #expect(chat.nativeUnread == true)
     #expect(chat.phase == .ready)
     #expect(chat.link?.absoluteString == "codex://threads/abc")
+    var ledger = Ledger()
+    ledger.observe(chat)
+    ledger.set(chat, unread: false)
+    ledger.observe(try #require(reader.load().first))
+    #expect(!ledger.unread(chat))
+    try sql(state, "UPDATE thread_read_receipts SET revision='r2'")
+    ledger.observe(try #require(reader.load().first))
+    #expect(ledger.unread(chat))
     try sql(state, "UPDATE thread_read_receipts SET first_unread_turn=NULL")
-    #expect(try reader.load().first?.nativeUnread == false)
+    ledger.observe(try #require(reader.load().first))
+    #expect(!ledger.unread(chat))
+    ledger.set(chat, unread: false)
+    try sql(state, "UPDATE thread_read_receipts SET first_unread_turn='one'")
+    ledger.observe(try #require(reader.load().first))
+    #expect(ledger.unread(chat))
 }
 
 @Test func codexStateAndHistoryReopenIndependentlyAfterIdle() throws {
@@ -303,6 +316,53 @@ func sql(_ url: URL, _ command: String) throws {
     #expect(running.unread == 1)
     #expect(BellStatus(chats: [chats[3]], ledger: ledger).activity == .idle)
     #expect(BellStatus(chats: [], ledger: ledger).activity == .idle)
+}
+
+@Test func savedChatsStayQuiet() throws {
+    var ledger = Ledger(since: time)
+    var chat = sample(.waiting)
+    ledger.observe(chat)
+    ledger.setSaved(chat, true)
+    #expect(ledger.count([chat]) == 0)
+    // Neither a new question nor a new reply brings it back.
+    chat.turn = "two"
+    ledger.observe(chat)
+    for phase in Phase.allCases {
+        chat.phase = phase
+        let status = BellStatus(chats: [chat], ledger: ledger)
+        #expect(status.activity == .idle)
+        #expect(status.unread == 0 && status.saved == 1)
+        #expect(!ledger.needsAttention(chat))
+    }
+    ledger = try JSONDecoder().decode(Ledger.self, from: JSONEncoder().encode(ledger))
+    #expect(ledger.isSaved(chat))
+    ledger.setSaved(chat, false)
+    #expect(!ledger.isSaved(chat))
+    #expect(ledger.unread(chat))
+}
+
+@Test func savingMarksTheCurrentReplyRead() {
+    var ledger = Ledger(since: time)
+    let chat = sample()
+    ledger.observe(chat)
+    #expect(ledger.unread(chat))
+    ledger.setSaved(chat, true)
+    ledger.setSaved(chat, false)
+    #expect(!ledger.unread(chat))
+}
+
+@Test func historyWrittenBeforeSavedStillLoads() throws {
+    let old = try JSONDecoder().decode(Ledger.self, from: Data(#"{"since":0,"entries":{}}"#.utf8))
+    #expect(!old.isSaved(sample()))
+}
+
+@Test @MainActor func bellTurnsGrayWhenOnlySavedChatsRemain() throws {
+    var ledger = Ledger(since: time)
+    let chat = sample()
+    ledger.observe(chat)
+    #expect(try #require(BellStatus(chats: [], ledger: ledger).image()).isTemplate)
+    ledger.setSaved(chat, true)
+    #expect(try #require(BellStatus(chats: [chat], ledger: ledger).image()).isTemplate == false)
 }
 
 @Test @MainActor func bellColorsUseNonTemplateSymbols() throws {

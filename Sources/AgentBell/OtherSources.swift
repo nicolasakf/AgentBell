@@ -7,6 +7,12 @@ final class OtherSources {
     private var cursorTurns = [String: String]()
     private var cursorLive = Set<String>()
     private let gravityCache = Snapshot()
+    private struct Annotation {
+        let stamp: Stamp
+        let focus: Int64?
+        let markedUnread: Bool?
+    }
+    private var gravityViews = [String: Annotation]()
     init(home: URL) { self.home = home }
 
     func cursor() throws -> [Chat] {
@@ -30,7 +36,7 @@ final class OtherSources {
             let state = (try? Data(contentsOf: sidebar)).flatMap(object)
             let focus = (try? Data(contentsOf: reads)).flatMap(object)
             excluded.formUnion(state?["archived"] as? [String] ?? [])
-            let unread = Set(state?["unread"] as? [String] ?? [])
+            let unread = (state?["unread"] as? [String]).map { Set($0) }
             var byID = Dictionary(uniqueKeysWithValues: chats.map { ($0.key, $0) })
             for key in excluded { byID.removeValue(forKey: key) }
 
@@ -69,11 +75,15 @@ final class OtherSources {
                 byID[key] = Chat(agent: .cursor, key: key, title: title.isEmpty ? old?.title ?? "" : title,
                                  project: workspace.isEmpty ? old?.project ?? "" : folder(workspace),
                                  phase: old?.phase ?? .ready, date: date, turn: "molten/" + turn,
-                                 nativeUnread: unread.contains(key) ? true : marked,
-                                 focus: (focus?[key] as? NSNumber)?.int64Value)
+                                 nativeUnread: marked)
             }
             cursorMetadata = metadata
-            return Array(byID.values)
+            return byID.values.map { item in
+                var chat = item
+                chat.markedUnread = unread?.contains(chat.key)
+                chat.focus = (focus?[chat.key] as? NSNumber)?.int64Value
+                return chat
+            }
         }
     }
 
@@ -129,8 +139,9 @@ final class OtherSources {
     }
 
     func gravity() throws -> [Chat] {
-        let url = home.appendingPathComponent(".gemini/antigravity/conversation_summaries.db")
-        return try gravityCache.load(files: [url]) {
+        let root = home.appendingPathComponent(".gemini/antigravity")
+        let url = root.appendingPathComponent("conversation_summaries.db")
+        var chats = try gravityCache.load(files: [url]) {
             let db = try Database(url)
             var chats = [Chat]()
             try db.query("""
@@ -153,5 +164,36 @@ final class OtherSources {
             }
             return chats
         }
+
+        // Viewing a conversation updates its annotation independently of the database.
+        let annotations = root.appendingPathComponent("annotations")
+        var views = [String: Annotation]()
+        for i in chats.indices {
+            let key = chats[i].key
+            guard !key.isEmpty, !key.contains("/") else { continue }
+            let file = annotations.appendingPathComponent(key + ".pbtxt")
+            guard let stamp = Stamp(file) else { continue }
+            if let cached = gravityViews[key], cached.stamp == stamp {
+                views[key] = cached
+            } else if let text = try? String(contentsOf: file, encoding: .utf8) {
+                // Quoted titles can look like protobuf fields.
+                let fields = text.replacing(/"(?:[^"\\]|\\.)*"/, with: "")
+                let focus = Self.gravityViewTime(fields)
+                let mark = fields.firstMatch(of: /\bmarked_as_unread\s*:\s*(true|false)\b/)
+                let unread = mark.map { $0.1 == "true" } ?? (focus == nil ? nil : false)
+                views[key] = Annotation(stamp: stamp, focus: focus, markedUnread: unread)
+            }
+            chats[i].focus = views[key]?.focus
+            chats[i].markedUnread = views[key]?.markedUnread
+        }
+        gravityViews = views
+        return chats
+    }
+
+    private static func gravityViewTime(_ fields: String) -> Int64? {
+        guard let match = fields.firstMatch(of: /\blast_user_view_time\s*:?\s*\{\s*seconds\s*:\s*(\d+)(?:\s+nanos\s*:\s*(\d+))?\s*\}/),
+              let seconds = Int64(match.1), seconds <= Int64.max / 1000 - 1,
+              let nanos = Int64(match.2 ?? "0"), nanos < 1_000_000_000 else { return nil }
+        return seconds * 1000 + nanos / 1_000_000
     }
 }

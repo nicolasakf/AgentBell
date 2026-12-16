@@ -8,9 +8,12 @@ struct BellStatus {
     var waiting = 0
     var interrupted = 0
     var working = 0
+    var saved = 0
 
     init(chats: [Chat], ledger: Ledger) {
         for chat in chats {
+            // Saved chats are only counted, so they never raise the badge or color the bell.
+            if ledger.isSaved(chat) { saved += 1; continue }
             let fresh = ledger.unread(chat)
             if fresh { unread += 1 }
             switch chat.phase {
@@ -30,7 +33,7 @@ struct BellStatus {
     }
 
     var summary: String {
-        "AgentBell · \(unread) unread · \(waiting) need input · \(interrupted) interrupted · \(working) working"
+        "AgentBell · \(unread) unread · \(waiting) need input · \(interrupted) interrupted · \(working) working" + (saved > 0 ? " · \(saved) saved" : "")
     }
 
     @MainActor func image() -> NSImage? {
@@ -40,7 +43,7 @@ struct BellStatus {
         case .waiting: symbol = "bell.badge.fill"; color = .systemOrange
         case .interrupted: symbol = "bell.badge.fill"; color = .systemRed
         case .working: symbol = "bell.fill"; color = .systemGreen
-        case .idle: symbol = unread > 0 ? "bell.fill" : "bell"; color = nil
+        case .idle: symbol = unread > 0 ? "bell.fill" : "bell"; color = unread == 0 && saved > 0 ? .systemGray : nil
         }
         guard let base = NSImage(systemSymbolName: symbol, accessibilityDescription: summary) else { return nil }
         guard let color else { base.isTemplate = true; return base }

@@ -19,7 +19,7 @@ extension Phase {
     }
 }
 
-private enum Page: String, CaseIterable { case attention = "Inbox", running = "Working", all = "All chats" }
+private enum Page: String, CaseIterable { case attention = "Inbox", running = "Working", all = "All chats", saved = "Saved" }
 
 struct Panel: View {
     @ObservedObject var store: Store
@@ -37,9 +37,15 @@ struct Panel: View {
 
     var body: some View {
         let list = scoped
-        let inbox = list.filter { $0.phase == .waiting || store.ledger.unread($0) }
-        let working = list.filter { $0.phase == .working }
-        let rows = page == .all ? list : page == .running ? working : inbox
+        let inbox = list.filter { store.ledger.needsAttention($0) }
+        let working = list.filter { $0.phase == .working && !store.ledger.isSaved($0) }
+        let saved = list.filter { store.ledger.isSaved($0) }
+        let rows = switch page {
+        case .attention: inbox
+        case .running: working
+        case .all: list
+        case .saved: saved
+        }
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "bell.badge.fill").symbolRenderingMode(.palette)
@@ -76,6 +82,7 @@ struct Panel: View {
                 Text("Inbox  \(inbox.count)").tag(Page.attention)
                 Text("Working  \(working.count)").tag(Page.running)
                 Text("All chats").tag(Page.all)
+                Text("Saved  \(saved.count)").tag(Page.saved)
             }.pickerStyle(.segmented).labelsHidden().padding(12)
             Divider()
             if let alert = store.alert {
@@ -91,12 +98,17 @@ struct Panel: View {
                 else {
                     let filtered = agent != nil || !search.isEmpty
                     VStack(spacing: 9) {
-                        Image(systemName: filtered ? "magnifyingglass" : page == .attention ? "checkmark.circle" : "tray")
+                        Image(systemName: filtered ? "magnifyingglass" : page == .attention ? "checkmark.circle" :
+                                page == .saved ? "bookmark" : "tray")
                             .font(.system(size: 31, weight: .light)).foregroundStyle(.secondary)
                         Text(filtered ? "No matching chats" : page == .attention ? "You’re caught up" :
-                                page == .running ? "No agents working" : "No chats yet").font(.headline)
+                                page == .running ? "No agents working" :
+                                page == .saved ? "Nothing saved" : "No chats yet").font(.headline)
                         if page == .attention && !filtered {
                             Text("New replies and requests will appear here.").foregroundStyle(.secondary)
+                        }
+                        if page == .saved && !filtered {
+                            Text("Bookmark a chat to keep it here, out of your inbox.").foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -131,7 +143,7 @@ struct Panel: View {
                     Button("Undo mark all read") { store.undo() }
                 } else {
                     Button("Mark all read") { store.markAll() }
-                        .disabled(!store.chats.contains(where: { store.ledger.unread($0) }) || agent != nil || !search.isEmpty || page == .running)
+                        .disabled(!store.chats.contains(where: { store.ledger.unread($0) }) || agent != nil || !search.isEmpty || page == .running || page == .saved)
                         .help("Mark all replies read. Requests for input stay in the inbox.")
                 }
                 Spacer()
@@ -156,8 +168,10 @@ struct Panel: View {
 
     @ViewBuilder private func chatRows(_ items: [Chat]) -> some View {
         ForEach(items) { chat in
-            ChatRow(chat: chat, unread: store.ledger.unread(chat), showPhase: page == .all,
-                    open: { store.open(chat) }, toggle: { store.mark(chat, unread: !store.ledger.unread(chat)) })
+            ChatRow(chat: chat, unread: store.ledger.unread(chat), saved: store.ledger.isSaved(chat),
+                    showPhase: page == .all || page == .saved,
+                    open: { store.open(chat) }, toggle: { store.mark(chat, unread: !store.ledger.unread(chat)) },
+                    toggleSaved: { store.setSaved(chat, !store.ledger.isSaved(chat)) })
         }
     }
 }
@@ -165,9 +179,11 @@ struct Panel: View {
 private struct ChatRow: View {
     let chat: Chat
     let unread: Bool
+    let saved: Bool
     let showPhase: Bool
     let open: () -> Void
     let toggle: () -> Void
+    let toggleSaved: () -> Void
     @State private var hovered = false
 
     private static let icons: [Agent: NSImage] = Dictionary(uniqueKeysWithValues: Agent.allCases.compactMap { agent in
@@ -177,6 +193,7 @@ private struct ChatRow: View {
 
     var body: some View {
         let mark = unread ? "Mark read" : "Mark unread"
+        let keep = saved ? "Remove from Saved" : "Move to Saved"
         let target = chat.detail == "Terminal" ? "Show resume instructions" :
             chat.link == nil ? "Open \(chat.agent.rawValue) app" : "Open conversation"
         HStack(spacing: 4) {
@@ -205,7 +222,13 @@ private struct ChatRow: View {
                     }
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).help(target)
-            if chat.phase != .working {
+            // Always laid out, so titles don't reflow on hover.
+            Button(action: toggleSaved) {
+                Image(systemName: saved ? "bookmark.fill" : "bookmark")
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .frame(width: 22, height: 32).contentShape(Rectangle())
+            }.buttonStyle(.plain).help(keep).accessibilityLabel(keep).opacity(saved || hovered ? 1 : 0)
+            if chat.phase != .working && !saved {
                 Button(action: toggle) {
                     Image(systemName: hovered ? (unread ? "envelope.open" : "envelope.badge") : (unread ? "circle.fill" : "circle"))
                         .font(.system(size: hovered ? 13 : 8)).foregroundStyle(unread ? Color.accentColor : .secondary)
@@ -217,7 +240,8 @@ private struct ChatRow: View {
             .padding(.horizontal, 6).onHover { hovered = $0 }
             .contextMenu {
                 Button(target, action: open)
-                if chat.phase != .working { Button(mark, action: toggle) }
+                Button(keep, action: toggleSaved)
+                if chat.phase != .working && !saved { Button(mark, action: toggle) }
                 if chat.detail == "Terminal", UUID(uuidString: chat.key) != nil {
                     Button("Copy resume command") {
                         NSPasteboard.general.clearContents()

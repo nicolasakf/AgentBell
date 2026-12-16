@@ -4,6 +4,7 @@ import Darwin
 final class ClaudeSource {
     private let desktop: URL
     private let sessions: URL
+    private let unread = ClaudeUnread()
     private var cached = [URL: (Stamp, Chat?)]()
     private var listing = [URL: (Stamp, [URL])]()
     private var terminal = [String: Chat]()
@@ -78,6 +79,7 @@ final class ClaudeSource {
             return result
         }
         var seen = Set<URL>()
+        let marks = unread.load(desktop.deletingLastPathComponent().appendingPathComponent("Local Storage/leveldb"))
         for account in try directories(desktop) {
             for workspace in try directories(account) {
                 let input = workspace.appendingPathComponent("waiting-input")
@@ -89,6 +91,7 @@ final class ClaudeSource {
                         cached[url] = (stamp, Self.desktopChat(json))
                     }
                     guard var chat = cached[url]?.1 else { continue }
+                    chat.markedUnread = marks?.contains(chat.key)
                     if markers.contains(chat.key) || live[chat.key].flatMap({ Self.phase(for: $0.string("status")) }) == .waiting {
                         chat.phase = .waiting
                         chat.turn += "/question"

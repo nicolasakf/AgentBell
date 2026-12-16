@@ -54,6 +54,18 @@ private struct CursorFixture {
     #expect(imported.title == "Renamed" && imported.turn == "99" && imported.nativeUnread == true)
     #expect(list.first { $0.key == "resumed" }?.title == "Continued")
     #expect(list.first { $0.key == "editor" }?.title == "Recovered")
+    let sidebar = f.molten.appendingPathComponent("sidebar-state.json")
+    var ledger = Ledger()
+    ledger.observe(imported)
+    ledger.set(imported, unread: false)
+    let source = OtherSources(home: f.home)
+    try Data(#"{"unread":["same"]}"#.utf8).write(to: sidebar)
+    let marked = try #require(source.cursor().first { $0.key == "same" })
+    ledger.observe(marked)
+    #expect(ledger.unread(marked))
+    try Data(#"{"unread":[]}"#.utf8).write(to: sidebar, options: .atomic)
+    ledger.observe(try #require(source.cursor().first { $0.key == "same" }))
+    #expect(!ledger.unread(marked))
 }
 
 @Test func cursorIndexRefreshesWithoutLegacyDatabase() throws {
@@ -99,6 +111,7 @@ private struct CursorFixture {
     let chat = try #require(try source.cursor().first)
     ledger.observe(chat)
     #expect(!ledger.unread(chat))
+    ledger.set(chat, unread: false)
     try Data(#"{"sessionId":"\#(key)","isUnread":true}"#.utf8).write(to: meta, options: .atomic)
     ledger.observe(try #require(try source.cursor().first))
     #expect(ledger.unread(chat))

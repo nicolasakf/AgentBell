@@ -61,12 +61,17 @@ final class CodexSource {
             try db.attach(history, as: "history")
             var chats = [Chat]()
             var live = [String: Rollout]()
+            // A read followed by Mark unread can happen between two scans.
+            var revision = "NULL"
+            try db.query("PRAGMA table_info(thread_read_receipts)") { row in
+                if row.text(1) == "revision" { revision = "r.revision" }
+            }
             // Ignore bookkeeping-only turns, such as a realtime session closing.
             try db.query("""
             SELECT a.id, coalesce(nullif(a.name,''),nullif(a.title,''),a.preview), a.cwd,
                    t.turn_id, t.status, coalesce(t.completed_at,t.started_at,a.updated_at),
                    CASE WHEN r.last_published_turn=t.turn_id THEN r.first_unread_turn IS NOT NULL END,
-                   a.rollout_path, t.rollout_byte_offset
+                   a.rollout_path, t.rollout_byte_offset, \(revision)
             FROM threads a LEFT JOIN thread_read_receipts r ON r.thread_id=a.id
             JOIN history.thread_turns t ON t.rowid=(
                 SELECT rowid FROM history.thread_turns
@@ -91,7 +96,8 @@ final class CodexSource {
                 }
                 chats.append(Chat(agent: .codex, key: key, title: row.text(1), project: folder(row.text(2)),
                                   phase: phase, date: Date(timeIntervalSince1970: Double(row.int(5))),
-                                  turn: turn + "/" + row.text(4), nativeUnread: row.bool(6)))
+                                  turn: turn + "/" + row.text(4), nativeUnread: row.bool(6),
+                                  receiptRevision: row.bool(6) == nil || row.text(9).isEmpty ? nil : row.text(9)))
             }
             self.rollouts = live
             return chats
