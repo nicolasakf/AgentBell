@@ -13,10 +13,9 @@ See who needs an answer, what’s still running, and which replies you haven’t
 </p>
 
 <p align="center">
-  <img src="docs/images/inbox.png" width="48%" alt="Dark mode inbox with two requests for input, one interrupted session, and three replies ready for review">
-  <img src="docs/images/search.png" width="48%" alt="Light mode All chats view filtered to atlas, showing matching Codex, Claude Code, and Cursor sessions">
+  <img src="docs/images/menu-bar.png" width="100%" alt="AgentBell opens from the bell in the macOS menu bar. The count of six includes two requests for input, one interrupted chat, and three replies ready for review.">
 </p>
-<p align="center"><sub>Inbox in dark mode and a project search in light mode. Both screenshots use fictional chats.</sub></p>
+<p align="center"><sub>Click the bell to see which chats need your attention. This preview uses a staged desktop and fictional chats.</sub></p>
 
 You ask Codex to review a billing change and switch to Claude Code to debug a crash. By the time you come back, the notification is gone. AgentBell keeps the reply in your menu bar until you review it, even across restarts.
 
@@ -45,6 +44,10 @@ The number beside the bell counts chats that need your attention. A chat counts 
 | **[Working](docs/images/working.png)** | Active sessions across projects. Check progress without switching between apps. |
 | **All chats** | Available conversations in order of activity. Press **⌘F** to search by title, project, agent, or chat ID. Use the filter to narrow the list to one agent. |
 
+<p align="center">
+  <img src="docs/images/inbox.png" width="48%" alt="Dark mode inbox with two requests for input, one interrupted session, and three replies ready for review">
+  <img src="docs/images/search.png" width="48%" alt="Light mode All chats view filtered to atlas, showing matching Codex, Claude Code, and Cursor sessions">
+</p>
 **Reading a question keeps it in the inbox.** In the dark screenshot, the hollow circle beside *Migrate the staging database* means you’ve seen it. Claude Code still needs an answer, so the chat stays under **Needs you** until the agent moves on.
 
 - **Review a reply.** Click the row to return to the source app. For Codex and Claude Desktop, AgentBell marks the reply read when macOS accepts the conversation link.
