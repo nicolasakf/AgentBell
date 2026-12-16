@@ -244,3 +244,21 @@ private func sql(_ url: URL, _ command: String) throws {
         #expect(image.isTemplate == (phase == .ready))
     }
 }
+
+@Test func missingAgentsAreHiddenWithoutIssues() async throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+
+    let empty = await Monitor(home: home).scan()
+    #expect(empty.installed.isEmpty)
+    #expect(empty.issues.isEmpty)
+
+    try FileManager.default.createDirectory(at: home.appendingPathComponent(".codex"), withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: home.appendingPathComponent(".claude/sessions"), withIntermediateDirectories: true)
+    let partial = await Monitor(home: home).scan()
+    #expect(partial.installed == [.codex, .claude])
+    // Codex is present but has no database yet, which is a real issue worth showing.
+    #expect(partial.issues[.codex] != nil)
+    #expect(partial.issues[.cursor] == nil && partial.issues[.gravity] == nil)
+}

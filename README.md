@@ -86,7 +86,7 @@ AgentBell saves identifiers, timestamps, and review flags in `~/Library/Applicat
 
 ## Troubleshooting and development
 
-Open **Agent status** to check each integration. A failed scan keeps the previous results visible. The app checks again two seconds after each scan and waits up to 250 ms for a SQLite lock. Agent updates can change the underlying file formats.
+Open **Agent status** to check each integration. Agents that aren't installed (no data folder on this Mac) are hidden from this menu and from the agent filter. A failed scan keeps the previous results visible. The app checks again two seconds after each scan and waits up to 250 ms for a SQLite lock. Agent updates can change the underlying file formats.
 
 ```sh
 swift test

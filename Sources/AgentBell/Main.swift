@@ -12,6 +12,7 @@ struct AgentBell {
             var ledger = Ledger()
             for chat in reading.chats { ledger.observe(chat) }
             for agent in Agent.allCases {
+                guard reading.installed.contains(agent) else { print(agent.rawValue, "not installed"); continue }
                 let list = reading.chats.filter { $0.agent == agent }
                 print(agent.rawValue, "total", list.count, "attention", ledger.count(list),
                       "working", list.filter { $0.phase == .working }.count,

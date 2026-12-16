@@ -54,7 +54,7 @@ struct Panel: View {
                 Menu {
                     Button("All agents") { agent = nil }
                     Divider()
-                    ForEach(Agent.allCases, id: \.self) { item in
+                    ForEach(store.installed, id: \.self) { item in
                         Button(item.rawValue) { agent = item }
                     }
                 } label: { Image(systemName: agent == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
@@ -136,9 +136,10 @@ struct Panel: View {
                 }
                 Spacer()
                 Menu {
-                    ForEach(Agent.allCases, id: \.self) { item in
+                    ForEach(store.installed, id: \.self) { item in
                         Text(item.rawValue + " · " + (store.issues[item] ?? "Connected"))
                     }
+                    if store.loaded && store.installed.isEmpty { Text("No supported agents found") }
                     Divider()
                     Button("Quit AgentBell") { NSApp.terminate(nil) }.keyboardShortcut("q")
                 } label: {
@@ -148,6 +149,9 @@ struct Panel: View {
                 }.menuStyle(.borderlessButton).fixedSize()
             }.controlSize(.small).padding(.horizontal, 14).padding(.vertical, 10)
         }.frame(width: 396, height: 548)
+        .onChange(of: store.installed) { _, installed in
+            if let current = agent, !installed.contains(current) { agent = nil }
+        }
     }
 
     @ViewBuilder private func chatRows(_ items: [Chat]) -> some View {

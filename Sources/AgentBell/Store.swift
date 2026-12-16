@@ -6,6 +6,7 @@ final class Store: ObservableObject {
     @Published private(set) var chats = [Chat]()
     @Published private(set) var ledger = Ledger()
     @Published private(set) var issues = [Agent: String]()
+    @Published private(set) var installed = [Agent]()
     @Published var alert: String?
     @Published private(set) var loaded = false
     @Published private(set) var undoItems = [Chat]()
@@ -53,6 +54,7 @@ final class Store: ObservableObject {
         }
         if !loaded { loaded = true }
         if issues != reading.issues { issues = reading.issues }
+        if installed != reading.installed { installed = reading.installed }
         save()
     }
 

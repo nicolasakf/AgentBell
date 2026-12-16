@@ -10,6 +10,16 @@ enum Agent: String, CaseIterable, Codable, Sendable {
         case .gravity: "com.google.antigravity"
         }
     }
+    // An agent counts as installed when any of these folders exists. Chats are read from inside them.
+    func roots(home: URL) -> [URL] {
+        switch self {
+        case .codex: [home.appendingPathComponent(".codex")]
+        case .claude: [home.appendingPathComponent("Library/Application Support/Claude/claude-code-sessions"),
+                       home.appendingPathComponent(".claude/sessions")]
+        case .cursor: [home.appendingPathComponent("Library/Application Support/Cursor")]
+        case .gravity: [home.appendingPathComponent(".gemini/antigravity")]
+        }
+    }
 }
 
 enum Phase: String, Sendable, CaseIterable {
