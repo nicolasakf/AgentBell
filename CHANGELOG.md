@@ -2,6 +2,14 @@
 
 Notable changes to AgentBell. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.3.0] - 2026-12-16
+
+### Added
+
+- Bookmark chats in **Saved** to keep them out of Inbox, Working, and the unread count.
+- AgentBell now picks up manual unread marks in Codex, Claude Desktop Code sessions, Cursor, and Antigravity.
+- Viewing a chat in Antigravity or opening it from AgentBell clears its unread dot.
+
 ## [0.2.4] - 2026-12-16
 
 ### Fixed
@@ -28,6 +36,7 @@ First tagged version.
 - Unread count and a bell colored by activity.
 - Agents that aren't installed are hidden from the menus.
 
+[0.3.0]: https://github.com/nicolasakf/AgentBell/compare/v0.2.4...v0.3.0
 [0.2.4]: https://github.com/nicolasakf/AgentBell/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/nicolasakf/AgentBell/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/nicolasakf/AgentBell/compare/v0.2.1...v0.2.2
