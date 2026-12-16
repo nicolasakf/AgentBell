@@ -76,6 +76,8 @@ The first matching color wins. AgentBell relies on reported activity, so a long 
 
 AgentBell uses signals the apps save locally. A question written as ordinary text can appear under **Ready for review**. A permission prompt held only in memory can look like ongoing work. Cursor can miss sessions already running at launch, and closed terminal sessions may disappear after a restart.
 
+AgentBell combines Cursor’s editor history with its newer local search index. A chat stored only in the index appears once Cursor indexes it. The index supplies titles and activity dates but doesn’t report live run status. AgentBell checks the matching local session metadata for read and archive flags.
+
 If a conversation link opens the app without selecting the right chat, mark the reply unread again in **All chats**. Opening an app without a conversation link leaves the read state unchanged.
 
 ## Privacy

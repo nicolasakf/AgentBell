@@ -115,7 +115,7 @@ private func sample(_ phase: Phase = .ready, turn: String = "one") -> Chat {
     #expect(try reader.load().isEmpty)
 }
 
-private func sql(_ url: URL, _ command: String) throws {
+func sql(_ url: URL, _ command: String) throws {
     var db: OpaquePointer?
     defer { sqlite3_close(db) }
     guard sqlite3_open(url.path, &db) == SQLITE_OK,
@@ -221,9 +221,12 @@ private func sql(_ url: URL, _ command: String) throws {
         INSERT INTO composerHeaders VALUES ('id','{"hasUnreadMessages":true}',100,NULL,100,100,0,0);
         CREATE TABLE cursorDiskKV(key,value);
         INSERT INTO cursorDiskKV VALUES ('composerData:id','{"status":"generating"}');
+        INSERT INTO cursorDiskKV VALUES ('bubbleId:id:message','{}');
+        INSERT INTO composerHeaders VALUES ('blank','{}',200,NULL,NULL,200,0,0);
         """)
     let source = OtherSources(home: home)
     #expect(try source.gravity().map(\.phase) == [.working])
+    #expect(try source.cursor().map(\.key) == ["id"])
     #expect(try source.cursor().first?.nativeUnread == true)
     try sql(cursor, "UPDATE composerHeaders SET lastUpdatedAt=120")
     #expect(try source.cursor().first?.phase == .working)
