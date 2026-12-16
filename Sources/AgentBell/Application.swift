@@ -71,14 +71,11 @@ final class Application: NSObject, NSApplicationDelegate {
     }
 
     private func updateButton() {
-        let count = store.ledger.count(store.chats)
-        let running = store.chats.filter { $0.phase == .working }.count
-        let symbol = store.chats.contains { $0.phase == .waiting } ? "bell.badge.fill" : count > 0 ? "bell.fill" : "bell"
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "AgentBell")
-        image?.isTemplate = true
-        item.button?.image = image
-        item.button?.title = count == 0 ? "" : " \(count)"
-        item.button?.toolTip = "AgentBell · \(count) need attention · \(running) working"
+        let status = BellStatus(chats: store.chats, ledger: store.ledger)
+        item.button?.image = status.image()
+        item.button?.title = status.unread == 0 ? "" : " \(status.unread)"
+        item.button?.toolTip = status.summary
+        item.button?.setAccessibilityLabel(status.summary)
     }
 
     @objc private func toggle() {

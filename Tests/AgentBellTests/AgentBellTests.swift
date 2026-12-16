@@ -210,3 +210,37 @@ private func sql(_ url: URL, _ command: String) throws {
     try sql(gravity, "UPDATE conversation_summaries SET status='CASCADE_RUN_STATUS_IDLE',not_fully_idle=0")
     #expect(try source.gravity().map(\.phase) == [.ready])
 }
+
+@Test func bellSeparatesReadStateFromActivity() {
+    var ledger = Ledger(since: time)
+    let chats: [Chat] = [Phase.waiting, .stopped, .working, .ready].map {
+        Chat(agent: .codex, key: $0.rawValue, title: "Demo", project: "Demo", phase: $0, date: time, turn: "turn")
+    }
+    for chat in chats { ledger.observe(chat) }
+    let initial = BellStatus(chats: chats, ledger: ledger)
+    #expect(initial.activity == .waiting)
+    #expect(initial.unread == 3)
+    ledger.set(chats[0], unread: false)
+    let opened = BellStatus(chats: chats, ledger: ledger)
+    #expect(opened.activity == .waiting)
+    #expect(opened.unread == 2)
+    #expect(BellStatus(chats: [chats[0]], ledger: ledger).unread == 0)
+    let remaining = Array(chats.dropFirst())
+    #expect(BellStatus(chats: remaining, ledger: ledger).activity == .interrupted)
+    ledger.set(chats[1], unread: false)
+    let running = BellStatus(chats: remaining, ledger: ledger)
+    #expect(running.activity == .working)
+    #expect(running.unread == 1)
+    #expect(BellStatus(chats: [chats[3]], ledger: ledger).activity == .idle)
+    #expect(BellStatus(chats: [], ledger: ledger).activity == .idle)
+}
+
+@Test @MainActor func bellColorsUseNonTemplateSymbols() throws {
+    for phase in Phase.allCases {
+        var ledger = Ledger(since: time)
+        let chat = sample(phase)
+        ledger.observe(chat)
+        let image = try #require(BellStatus(chats: [chat], ledger: ledger).image())
+        #expect(image.isTemplate == (phase == .ready))
+    }
+}

@@ -13,7 +13,7 @@ See who needs an answer, what’s still running, and which replies you haven’t
 </p>
 
 <p align="center">
-  <img src="docs/images/menu-bar.png" width="100%" alt="AgentBell opens from the bell in the macOS menu bar. The count of six includes two requests for input, one interrupted chat, and three replies ready for review.">
+  <img src="docs/images/menu-bar.png" width="100%" alt="AgentBell opens from the bell in the macOS menu bar. The orange bell shows five unread chats. A sixth chat still needs an answer even though it has been read.">
 </p>
 <p align="center"><sub>Click the bell to see which chats need your attention. This preview uses a staged desktop and fictional chats.</sub></p>
 
@@ -36,7 +36,16 @@ The installer builds and signs a standalone app for local use. It leaves login i
 
 ## How it works
 
-The number beside the bell counts chats that need your attention. A chat counts once, even if it’s both unread and waiting for you.
+The **number** beside the bell counts unread chats. The **color** tells you what’s happening, even when the number disappears. Hover over the bell for a breakdown.
+
+| Bell | Meaning |
+| --- | --- |
+| 🟠 Orange | An agent needs your input. Reading the request keeps the bell orange. |
+| 🔴 Red | A session was interrupted and you haven’t reviewed it yet. |
+| 🟢 Green | At least one agent is working. |
+| ⚪ Neutral | No active work or pending requests. There may still be replies to read. |
+
+The first matching color wins. AgentBell relies on reported activity, so a long pause alone won’t trigger a warning.
 
 | View | What you’ll find |
 | --- | --- |
