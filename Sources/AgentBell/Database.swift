@@ -10,10 +10,20 @@ struct SourceError: LocalizedError {
 // Only used on the monitor's serial executor. Never migrate, checkpoint or write to a source.
 final class Database {
     private var handle: OpaquePointer?
-    init(_ url: URL, standalone: Bool = false) throws {
-        // Antigravity can leave a WAL-mode database with no WAL or SHM. SQLite
-        // otherwise tries to create sidecars. Reopen for each changed snapshot.
-        let location = standalone ? url.absoluteString + "?immutable=1" : url.path
+    // A closed WAL database may have no sidecars. On macOS even preparing
+    // ATTACH can fail if the main file needs a missing WAL. Choose separately
+    // for each file on every changed snapshot. Never ignore a live WAL.
+    private static func location(_ url: URL) -> String {
+        let uri = url.absoluteString + "?mode=ro"
+        let files = FileManager.default
+        if files.fileExists(atPath: url.path + "-wal") || files.fileExists(atPath: url.path + "-journal") {
+            return uri
+        }
+        return uri + "&immutable=1"
+    }
+
+    init(_ url: URL) throws {
+        let location = Self.location(url)
         guard sqlite3_open_v2(location, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK else {
             let reason = String(cString: sqlite3_errmsg(handle))
             sqlite3_close(handle)
@@ -24,15 +34,8 @@ final class Database {
     }
     deinit { sqlite3_close(handle) }
 
-    // Attach another source file read-only. A WAL-mode file with no -wal/-shm (its
-    // writer has it closed) can't be opened by a read-only connection, which can't
-    // create them. With no sidecars there is nothing unwritten, so reopen it as immutable.
     func attach(_ url: URL, as name: String) throws {
-        do {
-            try query("ATTACH DATABASE ? AS \(name)", [url.absoluteString + "?mode=ro"]) { _ in }
-        } catch {
-            try query("ATTACH DATABASE ? AS \(name)", [url.absoluteString + "?immutable=1"]) { _ in }
-        }
+        try query("ATTACH DATABASE ? AS \(name)", [Self.location(url)]) { _ in }
     }
 
     func query(_ sql: String, _ parameters: [String] = [], row: (Row) -> Void) throws {

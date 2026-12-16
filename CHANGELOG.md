@@ -2,6 +2,12 @@
 
 Notable changes to AgentBell. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.2.4] - 2026-12-16
+
+### Fixed
+
+- AgentBell keeps showing Codex chats when Codex closes its state database and reads new activity when it reopens.
+
 ## [0.2.3] - 2026-12-16
 
 ### Fixed
@@ -22,6 +28,7 @@ First tagged version.
 - Unread count and a bell colored by activity.
 - Agents that aren't installed are hidden from the menus.
 
+[0.2.4]: https://github.com/nicolasakf/AgentBell/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/nicolasakf/AgentBell/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/nicolasakf/AgentBell/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/nicolasakf/AgentBell/releases/tag/v0.2.1

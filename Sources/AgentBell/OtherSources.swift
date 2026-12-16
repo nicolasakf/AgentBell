@@ -34,7 +34,7 @@ final class OtherSources {
             var byID = Dictionary(uniqueKeysWithValues: chats.map { ($0.key, $0) })
             for key in excluded { byID.removeValue(forKey: key) }
 
-            let db = try cursorDatabase(index)
+            let db = try Database(index)
             var metadata = [URL]()
             try db.query("""
                 SELECT session_id,title,workspace,updated_at,
@@ -77,12 +77,8 @@ final class OtherSources {
         }
     }
 
-    private func cursorDatabase(_ url: URL) throws -> Database {
-        try Database(url, standalone: !FileManager.default.fileExists(atPath: url.path + "-wal"))
-    }
-
     private func cursorComposers(_ url: URL, excluded: inout Set<String>) throws -> [Chat] {
-        let db = try cursorDatabase(url)
+        let db = try Database(url)
         var chats = [Chat]()
         try db.query("""
         SELECT composerId,json_extract(value,'$.name'),json_extract(value,'$.workspaceIdentifier.uri.path'),
@@ -135,8 +131,7 @@ final class OtherSources {
     func gravity() throws -> [Chat] {
         let url = home.appendingPathComponent(".gemini/antigravity/conversation_summaries.db")
         return try gravityCache.load(files: [url]) {
-            let standalone = !FileManager.default.fileExists(atPath: url.path + "-wal")
-            let db = try Database(url, standalone: standalone)
+            let db = try Database(url)
             var chats = [Chat]()
             try db.query("""
             SELECT conversation_id,title,status,not_fully_idle,killed,

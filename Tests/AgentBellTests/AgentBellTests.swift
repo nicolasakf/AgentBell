@@ -166,7 +166,7 @@ func sql(_ url: URL, _ command: String) throws {
     #expect(try reader.load().first?.nativeUnread == false)
 }
 
-@Test func codexHistoryInWALModeWithoutSidecars() throws {
+@Test func codexStateAndHistoryReopenIndependentlyAfterIdle() throws {
     let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: home) }
     let root = home.appendingPathComponent(".codex")
@@ -174,18 +174,63 @@ func sql(_ url: URL, _ command: String) throws {
     let state = root.appendingPathComponent("state_5.sqlite")
     let history = root.appendingPathComponent("thread_history_1.sqlite")
     try sql(state, """
+        PRAGMA journal_mode=WAL;
         CREATE TABLE threads(id,name,title,preview,cwd,updated_at,rollout_path,archived,attached_thread_parent_id,source);
         INSERT INTO threads VALUES ('abc','Name','Title','','/Example',20,'',0,NULL,'cli');
         CREATE TABLE thread_read_receipts(thread_id,last_published_turn,first_unread_turn);
         """)
-    // Codex leaves a WAL-mode file with no -wal or -shm while it is idle.
     try sql(history, """
         PRAGMA journal_mode=WAL;
         CREATE TABLE thread_turns(thread_id,turn_id,rollout_ordinal,status,started_at,completed_at,first_user_item_id,final_agent_item_id,rollout_byte_offset);
         INSERT INTO thread_turns VALUES ('abc','one',1,'completed',10,20,'u','m',0);
         """)
-    for suffix in ["-wal", "-shm"] { try? FileManager.default.removeItem(atPath: history.path + suffix) }
-    #expect(try CodexSource(home: home).load().first?.phase == .ready)
+    let reader = CodexSource(home: home)
+    // macOS SQLite can keep sidecars after close. Simulate Codex closing cleanly.
+    func makeIdle(_ url: URL) throws {
+        try sql(url, "PRAGMA wal_checkpoint(TRUNCATE)")
+        for suffix in ["-wal", "-shm"] where FileManager.default.fileExists(atPath: url.path + suffix) {
+            try FileManager.default.removeItem(atPath: url.path + suffix)
+        }
+    }
+    func checkIdle(_ url: URL) {
+        for suffix in ["-wal", "-shm"] {
+            #expect(!FileManager.default.fileExists(atPath: url.path + suffix))
+        }
+    }
+    // Keep the writer open so the latest commit is only in the WAL.
+    func withWriter(_ url: URL, _ update: String, read: () throws -> Void) throws {
+        var db: OpaquePointer?
+        defer { sqlite3_close(db) }
+        try #require(sqlite3_open(url.path, &db) == SQLITE_OK)
+        try #require(sqlite3_exec(db, update, nil, nil, nil) == SQLITE_OK)
+        try #require(FileManager.default.fileExists(atPath: url.path + "-wal"))
+        try read()
+    }
+
+    try makeIdle(state)
+    try makeIdle(history)
+    #expect(try reader.load().first?.phase == .ready)
+    checkIdle(state)
+    checkIdle(history)
+    try withWriter(history, "UPDATE thread_turns SET status='interrupted'") {
+        #expect(try reader.load().first?.phase == .stopped)
+        checkIdle(state)
+        try withWriter(state, "UPDATE threads SET name='Updated'") {
+            let chat = try #require(reader.load().first)
+            #expect(chat.title == "Updated")
+            #expect(chat.phase == .stopped)
+        }
+    }
+    try makeIdle(history)
+    try withWriter(state, "UPDATE threads SET name='Renamed'") {
+        let chat = try #require(reader.load().first)
+        #expect(chat.title == "Renamed")
+        checkIdle(history)
+    }
+    try makeIdle(state)
+    #expect(try reader.load().first?.title == "Renamed")
+    checkIdle(state)
+    checkIdle(history)
 }
 
 @Test func focusBeforeFirstPollCountsAsSeen() {
