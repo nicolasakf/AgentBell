@@ -1,49 +1,85 @@
-# AgentBell
+<p align="center">
+  <img src="docs/images/agentbell.png" width="96" alt="">
+</p>
+<h1 align="center">AgentBell</h1>
+<p align="center"><strong>A macOS menu bar inbox for your coding agents.</strong><br>
+See who needs an answer, what’s still running, and which replies you haven’t reviewed.</p>
 
-A native macOS menu bar inbox for coding agents. Built with SwiftUI, AppKit and the system SQLite library. Designed for macOS 15 or later with Swift 6.
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#supported-agents">Supported agents</a> ·
+  <a href="#privacy">Privacy</a>
+</p>
 
-## Use
+<p align="center">
+  <img src="docs/images/inbox.png" width="48%" alt="Dark mode inbox with two requests for input, one interrupted session, and three replies ready for review">
+  <img src="docs/images/search.png" width="48%" alt="Light mode All chats view filtered to atlas, showing matching Codex, Claude Code, and Cursor sessions">
+</p>
+<p align="center"><sub>Inbox in dark mode and a project search in light mode. Both screenshots use fictional chats.</sub></p>
 
-Open AgentBell and click the bell in the menu bar. If Ice or another menu organizer hides it, open AgentBell again from Spotlight or Finder to show the panel. The badge counts conversations that need attention. Each conversation counts once.
+You ask Codex to review a billing change and switch to Claude Code to debug a crash. By the time you come back, the notification is gone. AgentBell keeps the reply in your menu bar until you review it, even across restarts.
 
-- **Inbox** groups explicit input requests, interrupted work and unread replies. Reading a question removes the dot while leaving the request visible until the agent moves on.
-- **Working** shows active sessions. The timestamp indicates when the source registered activity for that turn.
-- **All chats** shows available conversation history in order of activity. Click the dot or ring on a row to mark it read or unread. Right-click for the same actions and the chat ID.
-- Use the magnifier or ⌘F to search titles, projects, agents and IDs. The filter menu selects an agent.
-- **Mark all read** clears unread flags in the unfiltered view. **Undo** restores those flags for matching turns until the next review action or quit.
-- Choose **Agent status** for source availability or to quit. Right-click the menu bar bell to quit directly.
+## Install
 
-On first run, AgentBell imports existing native unread flags. It treats older chats with no read signal as reviewed. Each new turn can reappear in the inbox. Local overrides are saved separately from the source apps.
+You’ll need **macOS 15 or later** and **Swift 6** from Xcode or the Xcode Command Line Tools. Build the app locally with these commands.
 
-## Coverage
+```sh
+git clone https://github.com/nicolasakf/AgentBell.git
+cd AgentBell
+./Scripts/install.sh
+open ~/Applications/AgentBell.app
+```
 
-| Source | What AgentBell reads | Opening a row |
-|---|---|---|
-| Codex | Local interactive thread and turn databases, read receipts, writer locks and explicit requests in active rollouts | Opens the conversation in the app registered for Codex. |
-| Claude Code in Claude Desktop | Local session records, focus timestamps, live processes and pending input markers | Opens the local Code session in Claude. |
-| Claude Code in a terminal | Interactive session records observed while AgentBell runs | Right-click to copy a resume command for a session with a UUID. Closed terminal sessions may disappear after restart. |
-| Cursor | Local composer headers, pending actions, unread flags and status changes for updated composers | Opens Cursor. Native read flags or a manual review clear the dot. |
-| Antigravity Desktop | Top-level conversation summaries and run status | Opens Antigravity. Mark reviewed manually. |
+Click the bell in the menu bar. If a menu bar organizer hides it, open AgentBell again from Spotlight or Finder. On first launch, AgentBell imports any unread flags it can find. Older chats without a read signal appear in **All chats**.
 
-The core integrations are Codex and Claude Desktop. These local formats can change when the apps update. A successful handoff of a conversation URL to macOS marks that turn read. The destination app may still fail to navigate. A generic app launch leaves the dot alone. In Codex and Cursor, a native unread-to-read transition can clear a dot. In Claude Desktop, refocusing a chat after the reply can clear it. Where an app supplies no fresh signal, use the dot manually.
+The installer builds and signs a standalone app for local use. It leaves login items unchanged. To update, quit AgentBell from **Agent status**, pull the latest changes, and rerun the last two commands.
 
-**Needs you** relies on observable request events. A question written as ordinary text can land under **Ready for review**. A permission prompt that the source keeps in memory can look like running work. The app makes no language model calls. Cursor activity detection is best effort, especially for work in progress before startup. Antigravity CLI and Orion Lab are outside this version.
+## How it works
 
-## Local data
+The number beside the bell counts chats that need your attention. A chat counts once, even if it’s both unread and waiting for you.
 
-AgentBell checks for changes two seconds after each scan. SQLite reads wait up to 250 milliseconds for a lock. A failed source keeps its last successful snapshot in memory and is retried on the next scan. The Agent status menu reports errors. No history count or age cutoff is applied.
+| View | What you’ll find |
+| --- | --- |
+| **Inbox** | Requests for input come first, followed by interrupted sessions and replies ready for review. |
+| **[Working](docs/images/working.png)** | Active sessions across projects. Check progress without switching between apps. |
+| **All chats** | Available conversations in order of activity. Press **⌘F** to search by title, project, agent, or chat ID. Use the filter to narrow the list to one agent. |
 
-The app reads local files and opens agent databases read-only. It installs no hooks and sends no chat data over the network. It stores review state, identifiers and timestamps in `~/Library/Application Support/AgentBell/reviews.json`. It does not copy conversation text into that file. Quit before removing the file to reset the local inbox.
+**Reading a question keeps it in the inbox.** In the dark screenshot, the hollow circle beside *Migrate the staging database* means you’ve seen it. Claude Code still needs an answer, so the chat stays under **Needs you** until the agent moves on.
 
-## Development and installation
+- **Review a reply.** Click the row to return to the source app. For Codex and Claude Desktop, AgentBell marks the reply read when macOS accepts the conversation link.
+- **Save it for later.** In **All chats**, click the hollow circle to mark a reply unread again. You can also right-click any completed chat to change its read state or copy its ID.
+- **Clear a backlog.** Choose **Mark all read** in the unfiltered inbox. **Undo mark all read** restores those flags until your next review action or quit. Pending requests stay visible.
 
-Run these commands in the repository root.
+## Supported agents
+
+| Agent | What AgentBell tracks | How to return |
+| --- | --- | --- |
+| **Codex** | Local turns, read receipts, and explicit input requests | Click to open the thread in the Codex app. |
+| **Claude Code in Claude Desktop** | Session activity, pending input, and when you focus a chat | Click to open the Code session in Claude. |
+| **Claude Code in a terminal** | Interactive sessions observed while AgentBell runs | Right-click to copy a resume command for sessions with a UUID. |
+| **Cursor** | Unread flags, pending actions, and activity changes | Click to open Cursor. A native read signal or a manual review clears the dot. |
+| **Antigravity Desktop** | Top-level conversations and run status | Click to open Antigravity. Mark the reply read manually. |
+
+AgentBell uses signals the apps save locally. A question written as ordinary text can appear under **Ready for review**. A permission prompt held only in memory can look like ongoing work. Cursor can miss sessions already running at launch, and closed terminal sessions may disappear after a restart.
+
+If a conversation link opens the app without selecting the right chat, mark the reply unread again in **All chats**. Opening an app without a conversation link leaves the read state unchanged.
+
+## Privacy
+
+AgentBell runs on your Mac. It reads local files and opens agent databases in read-only mode. It installs no hooks, calls no AI models, and sends no chat data over the network.
+
+AgentBell saves identifiers, timestamps, and review flags in `~/Library/Application Support/AgentBell/reviews.json`. The file contains no conversation text. Marking a chat read in AgentBell leaves the original transcript untouched.
+
+## Troubleshooting and development
+
+Open **Agent status** to check each integration. A failed scan keeps the previous results visible. The app checks again two seconds after each scan and waits up to 250 ms for a SQLite lock. Agent updates can change the underlying file formats.
 
 ```sh
 swift test
 swift run AgentBell --diagnose
-Scripts/install.sh
-open ~/Applications/AgentBell.app
 ```
 
-Diagnostics print aggregate counts from a fresh scan without changing review history. Add `--profile` to time the initial scan and three cached scans. The installer builds a standalone release bundle and signs it ad hoc for local use. Quit any installed copy before updating. The installer keeps the previous bundle under `.build/backup.*/`. Rebuild and reinstall after code changes. Login items are unchanged.
+Diagnostics print aggregate counts from a fresh scan without changing your review history. Add `--profile` to time the first scan and three cached scans. Counts can differ from your inbox because diagnostics ignore manual overrides.
+
+Built with SwiftUI, AppKit, and the system SQLite library.
