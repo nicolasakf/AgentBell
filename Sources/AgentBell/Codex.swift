@@ -58,7 +58,7 @@ final class CodexSource {
         let locks = root.appendingPathComponent("thread-writer-locks")
         var base = try cache.load(files: [state, history, locks]) {
             let db = try Database(state)
-            try db.query("ATTACH DATABASE ? AS history", [history.absoluteString + "?mode=ro"]) { _ in }
+            try db.attach(history, as: "history")
             var chats = [Chat]()
             var live = [String: Rollout]()
             // Ignore bookkeeping-only turns, such as a realtime session closing.

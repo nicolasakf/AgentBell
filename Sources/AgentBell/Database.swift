@@ -24,6 +24,17 @@ final class Database {
     }
     deinit { sqlite3_close(handle) }
 
+    // Attach another source file read-only. A WAL-mode file with no -wal/-shm (its
+    // writer has it closed) can't be opened by a read-only connection, which can't
+    // create them. With no sidecars there is nothing unwritten, so reopen it as immutable.
+    func attach(_ url: URL, as name: String) throws {
+        do {
+            try query("ATTACH DATABASE ? AS \(name)", [url.absoluteString + "?mode=ro"]) { _ in }
+        } catch {
+            try query("ATTACH DATABASE ? AS \(name)", [url.absoluteString + "?immutable=1"]) { _ in }
+        }
+    }
+
     func query(_ sql: String, _ parameters: [String] = [], row: (Row) -> Void) throws {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(handle, sql, -1, &stmt, nil) == SQLITE_OK, let stmt else {

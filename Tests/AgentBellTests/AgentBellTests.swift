@@ -166,6 +166,28 @@ private func sql(_ url: URL, _ command: String) throws {
     #expect(try reader.load().first?.nativeUnread == false)
 }
 
+@Test func codexHistoryInWALModeWithoutSidecars() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let root = home.appendingPathComponent(".codex")
+    try FileManager.default.createDirectory(at: root.appendingPathComponent("thread-writer-locks"), withIntermediateDirectories: true)
+    let state = root.appendingPathComponent("state_5.sqlite")
+    let history = root.appendingPathComponent("thread_history_1.sqlite")
+    try sql(state, """
+        CREATE TABLE threads(id,name,title,preview,cwd,updated_at,rollout_path,archived,attached_thread_parent_id,source);
+        INSERT INTO threads VALUES ('abc','Name','Title','','/Example',20,'',0,NULL,'cli');
+        CREATE TABLE thread_read_receipts(thread_id,last_published_turn,first_unread_turn);
+        """)
+    // Codex leaves a WAL-mode file with no -wal or -shm while it is idle.
+    try sql(history, """
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE thread_turns(thread_id,turn_id,rollout_ordinal,status,started_at,completed_at,first_user_item_id,final_agent_item_id,rollout_byte_offset);
+        INSERT INTO thread_turns VALUES ('abc','one',1,'completed',10,20,'u','m',0);
+        """)
+    for suffix in ["-wal", "-shm"] { try? FileManager.default.removeItem(atPath: history.path + suffix) }
+    #expect(try CodexSource(home: home).load().first?.phase == .ready)
+}
+
 @Test func focusBeforeFirstPollCountsAsSeen() {
     var ledger = Ledger(since: time)
     var chat = sample()
