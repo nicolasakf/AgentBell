@@ -1,0 +1,27 @@
+# Changelog
+
+Notable changes to AgentBell. Versions follow [Semantic Versioning](https://semver.org).
+
+## [0.2.3] - 2026-12-16
+
+### Fixed
+
+- Recent Cursor chats and titles are restored from Cursor's local session index.
+
+## [0.2.2] - 2026-12-16
+
+### Fixed
+
+- Codex history loads when its WAL-mode database has no sidecar files.
+
+## [0.2.1] - 2026-12-15
+
+First tagged version.
+
+- Menu bar inbox for Codex, Claude Code, Cursor and Antigravity.
+- Unread count and a bell colored by activity.
+- Agents that aren't installed are hidden from the menus.
+
+[0.2.3]: https://github.com/nicolasakf/AgentBell/compare/v0.2.2...v0.2.3
+[0.2.2]: https://github.com/nicolasakf/AgentBell/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/nicolasakf/AgentBell/releases/tag/v0.2.1

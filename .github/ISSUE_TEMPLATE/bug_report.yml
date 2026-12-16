@@ -1,0 +1,47 @@
+name: Bug report
+description: Something shows the wrong state, is missing, or crashes
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove chat titles, project names and other private details from anything you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      multiple: true
+      options:
+        - Codex
+        - Claude Code (Claude Desktop)
+        - Claude Code (terminal)
+        - Cursor
+        - Antigravity
+        - Not agent-specific
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: AgentBell 0.2.3, macOS 15.5, agent version
+    validations:
+      required: true
+  - type: textarea
+    id: diagnose
+    attributes:
+      label: Diagnostics
+      description: Output of `swift run AgentBell --diagnose`. It prints counts and source errors; check it before pasting.
+      render: text

@@ -9,7 +9,8 @@ See who needs an answer, what’s still running, and which replies you haven’t
   <a href="#install">Install</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#supported-agents">Supported agents</a> ·
-  <a href="#privacy">Privacy</a>
+  <a href="#privacy">Privacy</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 <p align="center">
@@ -98,3 +99,11 @@ swift run AgentBell --diagnose
 Diagnostics print aggregate counts from a fresh scan without changing your review history. Add `--profile` to time the first scan and three cached scans. Counts can differ from your inbox because diagnostics ignore manual overrides.
 
 Built with SwiftUI, AppKit, and the system SQLite library.
+
+## Contributing
+
+Bug reports and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), and report security problems as described in [SECURITY.md](SECURITY.md). Release notes are in the [changelog](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Nicolas Fonteyne
