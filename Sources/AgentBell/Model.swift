@@ -44,13 +44,30 @@ struct Chat: Identifiable, Equatable, Sendable {
     var focus: Int64? = nil
     var detail: String = ""
     var id: String { agent.rawValue + "/" + key }
-    var marksReadOnOpen: Bool { agent == .gravity || link != nil }
+    // Cursor reports reads separately. Antigravity must confirm the selected conversation.
+    var marksReadOnOpen: Bool {
+        switch agent {
+        case .gravity: detail != "Terminal"
+        case .cursor: false
+        case .codex, .claude: link != nil
+        }
+    }
+
+    var resumeCommand: String? {
+        guard detail == "Terminal", UUID(uuidString: key) != nil else { return nil }
+        switch agent {
+        case .claude: return "claude --resume \(key)"
+        case .gravity: return "agy --conversation \(key)"
+        default: return nil
+        }
+    }
 
     var link: URL? {
-        guard key.allSatisfy({ $0.isHexDigit || $0 == "-" || $0 == "_" || $0.isLetter }) else { return nil }
+        guard !key.isEmpty, key.allSatisfy({ $0.isHexDigit || $0 == "-" || $0 == "_" || $0.isLetter }) else { return nil }
         switch agent {
         case .codex: return URL(string: "codex://threads/\(key)")
         case .claude where key.hasPrefix("local_"): return URL(string: "claude://code/continue?session=\(key)")
+        case .cursor: return URL(string: "cursor://anysphere.cursor-deeplink/agent?id=\(key)")
         default: return nil
         }
     }

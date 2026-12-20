@@ -15,6 +15,7 @@ final class Store: ObservableObject {
     private let monitor = Monitor()
     private let url: URL
     private var task: Task<Void, Never>?
+    private var opening: Task<Void, Never>?
     private var dirty = false
     private var canSave = true
 
@@ -104,23 +105,57 @@ final class Store: ObservableObject {
     }
 
     func open(_ chat: Chat) {
-        if chat.agent == .claude && chat.detail == "Terminal" {
-            alert = "This session runs in Terminal. Copy the resume command from the chat’s context menu."
+        opening?.cancel()
+        if chat.detail == "Terminal" {
+            alert = chat.resumeCommand == nil ? "This terminal session has no valid resume ID." :
+                "This session runs in Terminal. Right-click the chat and choose Copy resume command."
             return
         }
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: chat.agent.bundle)
         else { alert = "Couldn’t locate " + chat.agent.rawValue; return }
-        Task {
+        if chat.agent == .gravity && !AXIsProcessTrusted() {
+            let dialog = NSAlert()
+            dialog.messageText = "Open the selected Antigravity conversation?"
+            dialog.informativeText = "AgentBell needs Accessibility access to select the conversation in Antigravity. Enable AgentBell in System Settings, then click the chat again. You can also copy the ID and paste it into Antigravity’s ⌘K search."
+            dialog.addButton(withTitle: "Set Up Accessibility")
+            dialog.addButton(withTitle: "Copy ID and Open App")
+            dialog.addButton(withTitle: "Cancel")
+            switch dialog.runModal() {
+            case .alertFirstButtonReturn:
+                _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+            case .alertSecondButtonReturn:
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(chat.key, forType: .string)
+                NSWorkspace.shared.open(app)
+                onOpen?()
+            default: break
+            }
+            return
+        }
+        opening = Task {
             do {
                 let config = NSWorkspace.OpenConfiguration()
                 if let link = chat.link {
                     try await NSWorkspace.shared.open([link], withApplicationAt: app, configuration: config)
+                } else if chat.agent == .gravity {
+                    let running = try await NSWorkspace.shared.openApplication(at: app, configuration: config)
+                    try await AntigravityNavigation.select(chat.key, pid: running.processIdentifier)
                 } else {
-                    try await NSWorkspace.shared.openApplication(at: app, configuration: config)
+                    alert = "Couldn’t open this conversation. Check its chat ID."
+                    return
                 }
+                try Task.checkCancellation()
                 if chat.marksReadOnOpen { mark(chat, unread: false) }
                 onOpen?()
-            } catch { alert = error.localizedDescription }
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                if chat.agent == .gravity {
+                    NSApp.activate(ignoringOtherApps: true)
+                    NSAlert(error: error).runModal()
+                } else { alert = error.localizedDescription }
+            }
         }
     }
 }

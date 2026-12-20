@@ -194,8 +194,7 @@ private struct ChatRow: View {
     var body: some View {
         let mark = unread ? "Mark read" : "Mark unread"
         let keep = saved ? "Remove from Saved" : "Move to Saved"
-        let target = chat.detail == "Terminal" ? "Show resume instructions" :
-            chat.link == nil ? "Open \(chat.agent.rawValue) app" : "Open conversation"
+        let target = chat.detail == "Terminal" ? "Show resume instructions" : "Open conversation"
         HStack(spacing: 4) {
             Button(action: open) {
                 HStack(alignment: .center, spacing: 10) {
@@ -242,10 +241,10 @@ private struct ChatRow: View {
                 Button(target, action: open)
                 Button(keep, action: toggleSaved)
                 if chat.phase != .working && !saved { Button(mark, action: toggle) }
-                if chat.detail == "Terminal", UUID(uuidString: chat.key) != nil {
+                if let command = chat.resumeCommand {
                     Button("Copy resume command") {
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString("claude --resume " + chat.key, forType: .string)
+                        NSPasteboard.general.setString(command, forType: .string)
                     }
                 }
                 Button("Copy chat ID") {

@@ -74,3 +74,42 @@ import Testing
     #expect(chat(.claude).marksReadOnOpen)
     #expect(!chat(.cursor).marksReadOnOpen)
 }
+
+@Test func antigravityRequiresTheExactConversation() throws {
+    let id = UUID().uuidString.lowercased()
+    let other = UUID().uuidString.lowercased()
+    let hub = "http://127.0.0.1:42123"
+    func matches(_ address: String) throws -> Bool {
+        AntigravityNavigation.matches(try #require(URL(string: address)), id: id)
+    }
+    #expect(try matches("\(hub)/c/\(id)?tab=changes"))
+    #expect(try !matches("\(hub)/c/\(other)?focused=\(id)"))
+    #expect(try !matches("\(hub)/c/\(id)-other"))
+    #expect(try !matches("\(hub)/"))
+    #expect(try !matches("https://example.com/c/\(id)"))
+    #expect(!AntigravityNavigation.matchesResult(["Same title", other], id: id))
+    #expect(!AntigravityNavigation.matchesResult(["Same title", id + "-other"], id: id))
+    #expect(AntigravityNavigation.matchesResult(["Same title", id, "5d"], id: id))
+}
+
+@Test func antigravityTerminalChatsHaveTheirOwnResumeCommand() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let root = home.appendingPathComponent(".gemini/antigravity")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let id = UUID().uuidString.lowercased()
+    try sql(root.appendingPathComponent("conversation_summaries.db"), """
+        CREATE TABLE conversation_summaries(conversation_id,title,status,not_fully_idle,killed,last_modified_time,
+        last_user_input_time,step_count,workspace_uris,nesting_depth,parent_conversation_id,source);
+        INSERT INTO conversation_summaries VALUES
+        ('\(id)','CLI','IDLE',0,0,'2026-01-01','a',2,'',0,'','CORTEX_TRAJECTORY_SOURCE_CLI'),
+        ('invalid id','Invalid','IDLE',0,0,'2026-01-01','b',2,'',0,'','CORTEX_TRAJECTORY_SOURCE_CLI'),
+        ('desktop','Desktop','IDLE',0,0,'2026-01-01','c',2,'',0,'',NULL);
+        """)
+    let chats = try OtherSources(home: home).gravity()
+    let cli = try #require(chats.first { $0.key == id })
+    #expect(cli.resumeCommand == "agy --conversation \(id)")
+    #expect(!cli.marksReadOnOpen)
+    #expect(chats.first { $0.key == "invalid id" }?.resumeCommand == nil)
+    #expect(chats.first { $0.key == "desktop" }?.marksReadOnOpen == true)
+}

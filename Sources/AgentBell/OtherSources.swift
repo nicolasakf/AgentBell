@@ -144,10 +144,15 @@ final class OtherSources {
         var chats = try gravityCache.load(files: [url]) {
             let db = try Database(url)
             var chats = [Chat]()
+            // Older databases don't distinguish terminal conversations.
+            var source = "NULL"
+            try db.query("SELECT 1 FROM pragma_table_info('conversation_summaries') WHERE name='source'") { _ in
+                source = "source"
+            }
             try db.query("""
             SELECT conversation_id,title,status,not_fully_idle,killed,
                    cast(unixepoch(last_modified_time,'subsec') * 1000 as integer),
-                   last_user_input_time,step_count,workspace_uris
+                   last_user_input_time,step_count,workspace_uris,\(source)
             FROM conversation_summaries WHERE coalesce(nesting_depth,0)=0
             AND coalesce(parent_conversation_id,'')='' AND (step_count>0 OR not_fully_idle=1)
             """) { row in
@@ -160,7 +165,8 @@ final class OtherSources {
                 let paths = try? JSONDecoder().decode([String].self, from: Data(row.text(8).utf8))
                 chats.append(Chat(agent: .gravity, key: row.text(0), title: row.text(1),
                                   project: folder(paths?.first ?? ""), phase: phase,
-                                  date: .milliseconds(row.int(5)), turn: row.text(6) + "/" + row.text(7)))
+                                  date: .milliseconds(row.int(5)), turn: row.text(6) + "/" + row.text(7),
+                                  detail: row.text(9) == "CORTEX_TRAJECTORY_SOURCE_CLI" ? "Terminal" : ""))
             }
             return chats
         }

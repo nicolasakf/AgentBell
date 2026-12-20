@@ -2,6 +2,14 @@
 
 Notable changes to AgentBell. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.4.0] - 2026-12-19
+
+### Added
+
+- Cursor rows now open the selected agent by session ID.
+- Antigravity rows use macOS Accessibility to select the conversation and check its ID before marking it read. A manual option lets you copy the ID and open the app.
+- Antigravity CLI chats are labeled **Terminal** and offer a resume command in the context menu.
+
 ## [0.3.0] - 2026-12-16
 
 ### Added
@@ -36,6 +44,7 @@ First tagged version.
 - Unread count and a bell colored by activity.
 - Agents that aren't installed are hidden from the menus.
 
+[0.4.0]: https://github.com/nicolasakf/AgentBell/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/nicolasakf/AgentBell/compare/v0.2.4...v0.3.0
 [0.2.4]: https://github.com/nicolasakf/AgentBell/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/nicolasakf/AgentBell/compare/v0.2.2...v0.2.3

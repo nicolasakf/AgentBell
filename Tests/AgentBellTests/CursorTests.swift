@@ -118,3 +118,17 @@ private struct CursorFixture {
     try Data(#"{"sessionId":"\#(key)","isArchived":true}"#.utf8).write(to: meta, options: .atomic)
     #expect(try source.cursor().isEmpty)
 }
+
+@Test func cursorOpensTheSelectedAgentAndWaitsForItsReadReceipt() {
+    func chat(_ id: String) -> Chat {
+        Chat(agent: .cursor, key: id, title: "Same title", project: "Example", phase: .ready,
+             date: Date(), turn: "molten/1", nativeUnread: true)
+    }
+    let id = UUID().uuidString.lowercased()
+    let selected = chat(id)
+    #expect(selected.link?.absoluteString == "cursor://anysphere.cursor-deeplink/agent?id=\(id)")
+    #expect(selected.link != chat(UUID().uuidString).link)
+    #expect(!selected.marksReadOnOpen)
+    #expect(chat("").link == nil)
+    #expect(chat(id + "&id=other").link == nil)
+}

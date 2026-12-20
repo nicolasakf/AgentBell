@@ -63,7 +63,7 @@ The first matching color wins. AgentBell relies on reported activity, so a long 
 
 **Reading a question keeps it in the inbox.** In the dark screenshot, the hollow circle beside *Migrate the staging database* means you’ve seen it. Claude Code still needs an answer, so the chat stays under **Needs you** until the agent moves on.
 
-- **Review a reply.** Click the row to return to the source app. For Codex, Claude Desktop, and Antigravity, AgentBell marks the selected reply read when macOS accepts the request.
+- **Review a reply.** Click the row to open the conversation. For Codex and Claude Desktop, AgentBell marks the reply read when macOS accepts the link. For Cursor and Antigravity, it waits for a read signal or confirmation that the selected chat is open.
 - **Save it for later.** Hover over a chat and click the bookmark, or right-click and choose **Move to Saved**. A saved chat leaves **Inbox** and **Working** and stays quiet, even if it asks for input, until you remove it. It’s still listed in **All chats**.
 - **Change its read state.** In **All chats**, click the hollow circle to mark a reply unread again. You can also right-click any completed chat to change its read state or copy its ID.
 - **Mark unread in the source app.** AgentBell brings the chat back to **Inbox** when it detects a new unread mark in Codex, Claude Desktop (Code sessions), Cursor, or Antigravity. Saved chats stay in **Saved**. Changes you make in AgentBell stay local to AgentBell.
@@ -76,14 +76,19 @@ The first matching color wins. AgentBell relies on reported activity, so a long 
 | **Codex** | Local turns, read receipts, and explicit input requests | Click to open the thread in the Codex app. |
 | **Claude Code in Claude Desktop** | Session activity, pending input, and when you focus a chat | Click to open the Code session in Claude. |
 | **Claude Code in a terminal** | Interactive sessions observed while AgentBell runs | Right-click to copy a resume command for sessions with a UUID. |
-| **Cursor** | Unread flags, pending actions, and activity changes | Click to open Cursor. A native read signal or a manual review clears the dot. |
-| **Antigravity Desktop** | Top-level conversations, run status, and when you view a chat | Click to open Antigravity and mark the selected reply read. Viewing the conversation directly in Antigravity also clears the dot. |
+| **Cursor** | Unread flags, pending actions, and activity changes | Click to open the agent by session ID. A native read signal or a manual review clears the dot. |
+| **Antigravity Desktop** | Top-level conversations, run status, and when you view a chat | Click to select the conversation by ID. AgentBell checks the active conversation before clearing the dot. |
+| **Antigravity CLI** | Terminal conversations identified in the local session database | Right-click **Terminal** rows and choose **Copy resume command**. Run the copied `agy --conversation` command in your terminal. |
 
 AgentBell uses signals the apps save locally. If a chat is read and marked unread again between scans, some apps leave no record of the change. A question written as ordinary text can appear under **Ready for review**. A permission prompt held only in memory can look like ongoing work. Cursor can miss sessions already running at launch, and closed terminal sessions may disappear after a restart.
 
 AgentBell combines Cursor’s editor history with its newer local search index. A chat stored only in the index appears once Cursor indexes it. The index supplies titles and activity dates but doesn’t report live run status. AgentBell checks the matching local session metadata for read and archive flags.
 
-Antigravity opens to its current conversation, which may differ from the row you clicked. If you still need to review a reply, mark it unread again in **All chats**.
+For one-click navigation in **Antigravity**, choose **Set Up Accessibility** on the first click, enable AgentBell in **System Settings → Privacy & Security → Accessibility**, then click the chat again. AgentBell uses Antigravity’s sidebar or its **Search Conversations** picker. This integration uses the English control names. If you prefer to leave Accessibility off, choose **Copy ID and Open App**, press **⌘K** in Antigravity, and paste the ID.
+
+macOS may ask again after a local rebuild because the app’s signature changes. If the old Accessibility entry still appears enabled, remove it and add the updated `~/Applications/AgentBell.app`.
+
+AgentBell checks Antigravity’s active conversation every 100 ms for up to 10 seconds. If it can’t confirm the requested ID, it shows an error and leaves the reply’s read status unchanged. Switching away during selection cancels the attempt.
 
 ## Privacy
 
