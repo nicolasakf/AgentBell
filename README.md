@@ -96,6 +96,17 @@ AgentBell runs on your Mac. It reads local files and opens agent databases in re
 
 AgentBell saves identifiers, timestamps, review flags, and which chats are saved in `~/Library/Application Support/AgentBell/reviews.json`. The file contains no conversation text. Marking a chat read in AgentBell leaves the original transcript untouched.
 
+## Companion skills
+
+Two local agent skills in [nicolasakf-skills](https://github.com/nicolasakf/nicolasakf-skills) pair well with AgentBell when you work across multiple coding agents:
+
+| Skill | How it helps |
+| --- | --- |
+| [`agent-handoff`](https://github.com/nicolasakf/nicolasakf-skills/blob/main/skills/agent-handoff/SKILL.md) | Copy a chat ID or title from AgentBell and pass it to another agent to read the local transcript and continue the work there. |
+| [`agent-chat-search`](https://github.com/nicolasakf/nicolasakf-skills/blob/main/skills/agent-chat-search/SKILL.md) | Search full local transcripts across agents by topic, error message, or remembered phrase when you don’t remember the title or which agent you used. |
+
+Both run locally on macOS with Python’s standard library and read history from Codex, Claude Code, Cursor, Antigravity CLI, and Prime Env Harness.
+
 ## Troubleshooting and development
 
 Open **Agent status** to check each integration. Agents that aren't installed (no data folder on this Mac) are hidden from this menu and from the agent filter. A failed scan keeps the previous results visible. The app checks again two seconds after each scan and waits up to 250 ms for a SQLite lock. Agent updates can change the underlying file formats.
